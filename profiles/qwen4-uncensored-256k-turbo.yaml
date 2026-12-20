@@ -15,10 +15,10 @@ models:
     kv-streaming: 49152
     kv-host-tokens: 264192
     placement: expert_tiered
-    host-pool-mib: 7488
+    host-pool-mib: 7040
     prefix-cache-mib: 0
     prefix-resume: nearest
-    checkpoint-slots: 2
+    checkpoint-slots: 8
     num-speculative-tokens: 7
     draft-window: fixed
     draft-coupling: on

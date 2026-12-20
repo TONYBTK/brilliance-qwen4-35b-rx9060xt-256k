@@ -14,7 +14,7 @@ echo ======================================================================
 echo  Brilliance HIP GPU Server - v2026.12.18-r2 (Radiance v2.10.1 / gfx1200)
 echo  Profile:   %BRL_YAML%
 echo  Model:     Qwen4-35B-A3B-Uncensored IQ4R-V4 + DFlash2 (PLE Disk, Vision RAM)
-echo  Context:   256K / 262144, KV i8, kv-streaming 49152, host-pool 7488 MiB, headroom 960 MiB, ckpt 2
+echo  Context:   256K / 262144, KV i8, kv-streaming 49152, host-pool 7040 MiB, headroom 960 MiB, ckpt 8
 echo  Opt:       RADIANCE_HC_QUANT_E4M3=1, draft-coupling=on, draft-depth=adaptive (0.8), lawless=3
 echo  Device:    AMD Radeon RX 9060 XT 16GB (PCI Bus 3, RDNA4 gfx1200)
 echo  Web UI:    http://127.0.0.1:8338/  (Dashboard ready; browser NOT auto-opened)
