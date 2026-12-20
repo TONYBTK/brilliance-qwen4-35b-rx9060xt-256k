@@ -15,7 +15,7 @@
 | **硬件环境** | Windows 11 专业版 · i5-13600KF（无核显）· `31.84 GiB` 内存 · RX 9060 XT 16 GB（PCI `bus: 3`，PCIe `H2D 26.5 GB/s` / `D2H 26.3 GB/s`） |
 | **推理引擎** | [Brilliance `v2026.12.18-r2`](https://github.com/adamczhang/Brilliance/releases/tag/v2026.12.18-r2)（`radiance v2.10.1` / `ROCm 10.2.0`） |
 | **模型文件** | [davetha/Qwen4-35B-A3B-Uncensored-Radiance-IQ4R-V4-DFlash2](https://huggingface.co/davetha/Qwen4-35B-A3B-Uncensored-Radiance-IQ4R-V4-DFlash2) · `qwen4-35b-a3b-uncensored-iq4r-v4-df2.rad`（`39.85 GiB` / `42,790,420,480 B`） |
-| **主力配置** | [`profiles/qwen4-uncensored-256k-turbo.yaml`](./profiles/qwen4-uncensored-256k-turbo.yaml)（`i8` + `kv-streaming: 49152` + 视觉塔常驻 RAM + `checkpoint-slots: 8`） |
+| **主力配置** | [`profiles/qwen4-uncensored-256k-turbo.yaml`](./profiles/qwen4-uncensored-256k-turbo.yaml)（`i8` + `kv-streaming: 49152` + 视觉塔常驻 RAM + `checkpoint-slots: 4` + `host-pool-mib: 7680`） |
 | **启动脚本** | [`scripts/start-brilliance-256k-i8.bat`](./scripts/start-brilliance-256k-i8.bat)（联启 `8082` API + `8338` 仪表盘，不自启浏览器） |
 | **原始数据** | [`benchmarks/results.csv`](./benchmarks/results.csv)（36 条原始记录）· [`benchmarks/summary.md`](./benchmarks/summary.md)（详细资源与精度表） |
 
@@ -63,14 +63,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File <BRILLIANCE_DIR>\serve.p
 
 - **必须用 `powershell.exe`（5.1）**：不要用 `pwsh 7` 启动 `serve.ps1`，否则可能报错 `no HIP device on PCI bus 3`。
 - **启动瞬间预留内存**：主力配置启用了 `vision-tower-placement: ram`（避免多开软件时传图触发动态 Pin OOM），启动前建议先暂关高占用浏览器以保留约 `23.2 GiB` 可用内存通过准入检查；启动完成后即可正常多开并随时传图。
-- **避免长对话整段重读**：Qwen4-35B-A3B 有 30 层 Gated DeltaNet 线性状态，前缀命中依赖 Checkpoint 快照点。实测 `checkpoint-slots: 2` 在约 `183K` 长对话 + `tool_calls` 中缺乏回退点（46 次请求有 4 次 TTFT 飙至 40 至 80 秒）；主力配置已保留 `checkpoint-slots: 8` 并将 `host-pool-mib` 调至 `7040` 以维持 Pin 总量基本持平（若桌面显存偏高导致少量专家溢出，可关闭多余显存程序或切 `i6r` 留出更多 Pin 余量）。
+- **避免长对话整段重读与显存波动溢出的折中**：Qwen4-35B-A3B 有 30 层 Gated DeltaNet 线性状态，前缀命中依赖 Checkpoint 快照点（每个 `70.08 MiB`）。实测 `checkpoint-slots: 2` 在约 `183K` 长对话 + `tool_calls` 中缺乏回退点（46 次请求有 4 次 TTFT 飙至 40 至 80 秒）；而 `checkpoint-slots: 8` + `host-pool-mib: 7040` 在桌面显存飙到 `2.90 GiB` 时会触发 `DID NOT FIT`（差 `873 MiB`）。最终定版取 **`checkpoint-slots: 4` + `host-pool-mib: 7680`**，通过 `-Advise` 验证 **`0` 告警、`0.00 GiB` 落盘**（总 Pin 约 `12.07 GiB` < `12.17 GiB` `pin_room`）。
 - **桌面显存底噪**：若开机后桌面占用显存偏高，建议先关闭视频播放/硬件加速标签页再启动，保证引擎获得充足显存驻留专家。
 
 ---
 
 ## 实测数据
 
-> 测试条件：`T=1.0`、关闭 thinking、全部为冷缓存（`cache_hit = 0`）。纯文本速度基准采集自 `host-pool-mib: 7552` / `checkpoint-slots: 8` / `vision-tower-placement: disk`；后续实战中为根治传图动态 Pin OOM 并避免长对话（约 `183K` + `tool_calls`）因 `checkpoint-slots: 2` 频繁整段重读上下文，最终定版为 **`vision-tower-placement: ram` + `checkpoint-slots: 8` + `host-pool-mib: 7040`**（总 Pin 净省约 `27.5 MiB`）。
+> 测试条件：`T=1.0`、关闭 thinking、全部为冷缓存（`cache_hit = 0`）。纯文本速度基准采集自 `host-pool-mib: 7552` / `checkpoint-slots: 8` / `vision-tower-placement: disk`；后续实战中为兼顾**传图零 OOM**、**长对话快照回退**与**桌面显存波动余量**（坚持 `i8`），最终定版为 **`vision-tower-placement: ram` + `checkpoint-slots: 4` + `host-pool-mib: 7680`**（`-Advise` 实测：`admitted`，`0` 告警，VRAM 专家 `7.82 GiB`，Pinned 池 `7.31 / 8.45 GiB`，`0.00 GiB` 落盘，总 Pin 约 `12.07 GiB`）。
 
 ### 1. 主力定版（`i8` 极速版）全场景实测
 
