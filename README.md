@@ -6,7 +6,8 @@
 
 ## 核心结论
 
-- **最终定版**：`profiles/qwen4-uncensored-256k-turbo.yaml`（`i8` + `kv-streaming: 49152` + `RADIANCE_HC_QUANT_E4M3=1` + 无损耦合自适应草稿）。
+- **最终定版**：`profiles/qwen4-uncensored-256k-turbo.yaml`（`i8` + `kv-streaming: 49152` + `host-pool-mib: 7488` + `checkpoint-slots: 2` + `vision-tower-placement: ram` + `RADIANCE_HC_QUANT_E4M3=1` + 无损耦合自适应草稿）。
+  - 注：`benchmarks/results.csv` 的四轮纯文本速度基准采集自 `host-pool-mib: 7552` / `checkpoint-slots: 8` / `vision-tower-placement: disk`；后续实测传图时发现 `disk` 模式在多开软件导致可用内存不足时会触发临时 Pin OOM，因此定版已改为 **`vision-tower-placement: ram`** + **`checkpoint-slots: 2`** + **`host-pool-mib: 7488`** 并完成真图识图验证（`0 B` 磁盘专家回退）。
 - **短文本生成（`T=1.0`，关闭 thinking）**：`117.3` 至 `213.1 tok/s`（`2K_warm`: **`135.7 tok/s`**、代码: **`162.5 tok/s`**、数学: **`175.7 tok/s`**、JSON: **`213.1 tok/s`**）。
 - **长文冷启动解码（大海捞针全部 3/3 命中）**：`33K` **`98.6`**、`81K` **`94.8`**、`170K` **`84.1`**、`240K` 短答 **`74.4 tok/s`**（TTFT `66.28 s`）、`240K` 连写 200 tokens **`63.2 tok/s`**（TTFT `66.48 s`）。
 - **关键反转**：相比 `i4r` 无流式极速版，**`i8` + `kv-streaming: 49152`** 把 KV 流式镜像到宿主内存后，显存 KV 占用反而从 `1.56 GiB` 降到 `783 MiB`，**腾出显存多常驻 `+847` 个路由专家**（`5,456` vs `4,609`），在拿到近无损 `i8` 精度的同时，几乎所有测试项的生成速度反超 `i4r`。
@@ -67,7 +68,7 @@ flowchart LR
 | `pin_room` | `12.17 GiB` | 规划器检查线；超限会直接拒启 |
 | `floor` | `6.00 GiB` | Windows 可用内存最低下限 |
 
-注意：`vision-tower-placement: disk` 在纯文本空闲时不常驻，但处理图片时仍需临时 Pin 约 `854 MiB`。
+注意：`vision-tower-placement: disk` 在纯文本空闲时不常驻，但处理图片时需临时动态 Pin 约 `854 MiB` 并实时核验可用内存 `>= 6.00 GiB`；若日常同时多开浏览器等软件导致可用内存跌破 `6.84 GiB`，传图会报 `insufficient host memory to pin the vision tower (out of memory)`。因此定版已改为 **`vision-tower-placement: ram`**（启动时一次性常驻，启动瞬间建议关闭大内存浏览器以保留约 `23.2 GiB` 可用内存过准入检查，启动完成后即可任意多开且传图不再 OOM）。
 
 ### 4. 放入配置并执行 `-Advise` 前置检查
 
@@ -100,6 +101,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File <BRILLIANCE_DIR>\serve.p
 - **`pwsh 7` 报错 `no HIP device on PCI bus 3`**：`serve.ps1` 须用 `powershell.exe`（Windows PowerShell 5.1）启动。
 - **首次运行提示 `Run serve.ps1 -Setup`**：启动参数加 `-NoPrompt` 跳过首次等待。
 - **`http://127.0.0.1:8338/` 拒绝连接**：`serve.ps1` 默认只启 `8082` API，需搭配 `dashboard.py --port 8338 --observe 8082`（已集成进本仓库 `.bat`）。
+- **传图报错 `insufficient host memory to pin the vision tower (out of memory)`**：`vision-tower-placement: disk` 传图瞬间需要动态 Pin `854 MiB` 且实时检查剩余可用物理内存不得低于 `6.00 GiB`。改为 `vision-tower-placement: ram` + `checkpoint-slots: 2` + `host-pool-mib: 7488`，启动前先腾出约 `23.2 GiB` 可用内存（例如先暂关浏览器），启动成功后视觉塔常驻内存、后续传图不再触发动态 Pin OOM。
 - **`.bat` 异常跳转或引号错误**：保存为 `CRLF` 换行，且不要在 `cmd.exe` 的 `powershell -Command` 内使用 `\"` 嵌套转义。
 
 ## 实测数据速览

@@ -15,10 +15,10 @@ models:
     kv-streaming: 49152
     kv-host-tokens: 264192
     placement: expert_tiered
-    host-pool-mib: 7552
+    host-pool-mib: 7488
     prefix-cache-mib: 0
     prefix-resume: nearest
-    checkpoint-slots: 8
+    checkpoint-slots: 2
     num-speculative-tokens: 7
     draft-window: fixed
     draft-coupling: on
@@ -27,5 +27,5 @@ models:
     draft-depth-stop: 0.8
     draft-depth-lawless: 3
     checkpoint-draft-window: true
-    vision-tower-placement: disk
+    vision-tower-placement: ram
     ngram-placement: disk
